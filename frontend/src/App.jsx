@@ -13,6 +13,7 @@ import AdminTickets from './pages/AdminTickets';
 import AdminUsers from './pages/AdminUsers';
 import Departments from './pages/Departments';
 import AuditLogs from './pages/AuditLogs';
+import KnowledgeBase from './pages/KnowledgeBase';
 import ProtectedRoute from './components/ProtectedRoute';
 
 function App() {
@@ -35,6 +36,7 @@ function App() {
         <Route path="/admin/users" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
         <Route path="/admin/departments" element={<ProtectedRoute><Departments /></ProtectedRoute>} />
         <Route path="/admin/audit" element={<ProtectedRoute><AuditLogs /></ProtectedRoute>} />
+        <Route path="/knowledge" element={<ProtectedRoute><KnowledgeBase /></ProtectedRoute>} />
       </Routes>
     </BrowserRouter>
   );
