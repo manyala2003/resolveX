@@ -14,38 +14,29 @@ export default function AdminUsers() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const toast = useToast();
+  const logout = () => { localStorage.clear(); window.location.href = '/login'; };
 
-  const fetchData = async () => {
+  const load = async () => {
     try {
-      const [userRes, usersRes, deptRes] = await Promise.all([api.get('/auth/me/'), api.get('/auth/users/'), api.get('/departments/')]);
-      setUser(userRes.data);
-      setUsers(usersRes.data);
-      setDepartments(deptRes.data);
-    } catch (err) { if (err.response?.status === 401) navigate('/login'); }
-    finally { setLoading(false); }
+      const [u, us, d] = await Promise.all([api.get('/auth/me/'), api.get('/auth/users/'), api.get('/departments/')]);
+      setUser(u.data); setUsers(us.data); setDepartments(d.data);
+    } catch (e) { navigate('/login'); } finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { load(); }, []);
 
-  const logout = () => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.location.href = '/login'; };
-
-  const updateUser = async (id, data) => {
-    try {
-      await api.patch(`/auth/users/${id}/`, data);
-      toast?.success('User updated!');
-      fetchData();
-    } catch (err) { toast?.error('Failed to update user.'); }
+  const upd = async (id, data) => {
+    try { await api.patch(`/auth/users/${id}/`, data); toast?.success('Updated'); load(); }
+    catch (_) { toast?.error('Update failed'); }
   };
 
   const filtered = users.filter(u => {
-    const matchSearch = !search || u.username.toLowerCase().includes(search.toLowerCase()) || u.email.toLowerCase().includes(search.toLowerCase()) || (u.first_name + ' ' + u.last_name).toLowerCase().includes(search.toLowerCase());
-    const matchRole = roleFilter === 'all' || u.role === roleFilter;
-    return matchSearch && matchRole;
+    const q = search.toLowerCase();
+    const ms = !search || u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || (u.first_name + ' ' + u.last_name).toLowerCase().includes(q);
+    return ms && (roleFilter === 'all' || u.role === roleFilter);
   });
 
   if (loading) return <div className="app-shell"><Sidebar role="admin" user={null} onLogout={logout} /><div className="main-content"><PageLoader /></div></div>;
-
-  const counts = { total: users.length, active: users.filter(u => u.is_active).length, employees: users.filter(u => u.role === 'employee').length, technicians: users.filter(u => u.role === 'technician').length };
 
   return (
     <div className="app-shell">
@@ -53,95 +44,88 @@ export default function AdminUsers() {
       <div className="main-content">
         <div className="topbar">
           <div>
-            <h1 style={{ fontSize: '18px', fontWeight: '700' }}>User Management</h1>
-            <p style={{ fontSize: '12px', color: '#64748b' }}>{counts.total} total users</p>
+            <p className="topbar-title">Users</p>
+            <p className="topbar-sub">{users.length} total accounts</p>
           </div>
         </div>
 
-        <div className="page-content">
-          {/* Stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+        <div className="page">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 20 }}>
             {[
-              { label: 'Total Users', value: counts.total, color: '#1e3a5f' },
-              { label: 'Active', value: counts.active, color: '#16a34a' },
-              { label: 'Employees', value: counts.employees, color: '#2563eb' },
-              { label: 'Technicians', value: counts.technicians, color: '#7c3aed' },
+              { label: 'Total', val: users.length, color: 'var(--blue)' },
+              { label: 'Active', val: users.filter(u => u.is_active).length, color: 'var(--green)' },
+              { label: 'Employees', val: users.filter(u => u.role === 'employee').length, color: 'var(--blue)' },
+              { label: 'Technicians', val: users.filter(u => u.role === 'technician').length, color: 'var(--purple)' },
             ].map((s, i) => (
-              <div key={i} className="kpi-card fade-in">
-                <div className="accent-bar" style={{ background: s.color }} />
-                <p style={{ fontSize: '28px', fontWeight: '800', color: s.color, marginBottom: '4px', marginTop: '8px' }}>{s.value}</p>
-                <p style={{ fontSize: '12px', color: '#64748b' }}>{s.label}</p>
+              <div key={i} className="kpi" style={{ padding: '14px 16px' }}>
+                <p className="kpi-label">{s.label}</p>
+                <p className="kpi-value" style={{ color: s.color, fontSize: 26 }}>{s.val}</p>
               </div>
             ))}
           </div>
 
-          {/* Filters */}
-          <div className="card fade-in" style={{ padding: '14px 16px', marginBottom: '16px' }}>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <div className="search-wrapper" style={{ flex: 2 }}>
-                <span className="search-icon">🔍</span>
-                <input className="input-field" placeholder="Search users..." value={search} onChange={e => setSearch(e.target.value)} />
+          <div className="card" style={{ padding: '12px 14px', marginBottom: 14 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div className="search-box" style={{ flex: 2 }}>
+                <input className="input-field" placeholder="Search users…" value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft: 34 }} />
               </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                {['all', 'employee', 'technician', 'admin'].map(r => (
+              <div style={{ display: 'flex', gap: 4 }}>
+                {['all','employee','technician','admin'].map(r => (
                   <button key={r} onClick={() => setRoleFilter(r)} style={{
-                    padding: '8px 14px', borderRadius: '8px', cursor: 'pointer', border: roleFilter === r ? 'none' : '1px solid #e2e8f0',
-                    fontSize: '12px', fontWeight: '600', background: roleFilter === r ? '#1e3a5f' : 'white', color: roleFilter === r ? 'white' : '#475569',
-                  }}>
-                    {r === 'all' ? 'All' : r.charAt(0).toUpperCase() + r.slice(1)}s
-                  </button>
+                    padding: '6px 12px', borderRadius: 'var(--r-sm)', border: roleFilter === r ? 'none' : '1px solid var(--border)',
+                    fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                    background: roleFilter === r ? 'var(--ink)' : '#fff',
+                    color: roleFilter === r ? '#fff' : 'var(--text-2)',
+                  }}>{r === 'all' ? 'All' : r.charAt(0).toUpperCase() + r.slice(1) + 's'}</button>
                 ))}
               </div>
             </div>
           </div>
 
-          {/* Table */}
-          <div className="card fade-in stagger-1" style={{ overflow: 'hidden' }}>
-            <div className="table-wrapper">
-              <table>
-                <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Department</th><th>Status</th><th>Joined</th><th>Actions</th></tr></thead>
-                <tbody>
-                  {filtered.map(u => (
-                    <tr key={u.id}>
-                      <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: 'linear-gradient(135deg, #1e3a5f, #0ea5e9)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontWeight: '700', fontSize: '13px', flexShrink: 0 }}>
-                            {(u.first_name?.[0] || u.username[0]).toUpperCase()}
-                          </div>
-                          <div>
-                            <p style={{ fontWeight: '600', fontSize: '13px' }}>{u.first_name ? `${u.first_name} ${u.last_name}` : u.username}</p>
-                            <p style={{ fontSize: '11px', color: '#94a3b8' }}>@{u.username}</p>
-                          </div>
+          <div className="card overflow-x">
+            <table className="tbl">
+              <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Department</th><th>Status</th><th>Joined</th><th></th></tr></thead>
+              <tbody>
+                {filtered.map(u => (
+                  <tr key={u.id}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--blue)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 12, flexShrink: 0 }}>
+                          {(u.first_name?.[0] || u.username[0]).toUpperCase()}
                         </div>
-                      </td>
-                      <td style={{ fontSize: '12px', color: '#475569' }}>{u.email}</td>
-                      <td>
-                        <select value={u.role} onChange={e => updateUser(u.id, { role: e.target.value })} style={{ fontSize: '12px', padding: '5px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                          <option value="employee">Employee</option>
-                          <option value="technician">Technician</option>
-                          <option value="admin">Admin</option>
-                        </select>
-                      </td>
-                      <td>
-                        <select value={u.department || ''} onChange={e => updateUser(u.id, { department: e.target.value || null })} style={{ fontSize: '12px', padding: '5px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                          <option value="">No dept</option>
-                          {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-                        </select>
-                      </td>
-                      <td><span className={u.is_active ? 'badge badge-resolved' : 'badge badge-closed'}>{u.is_active ? '● Active' : '○ Inactive'}</span></td>
-                      <td style={{ fontSize: '12px', color: '#94a3b8' }}>{new Date(u.date_joined).toLocaleDateString()}</td>
-                      <td>
-                        {u.id !== user?.id && (
-                          <button onClick={() => updateUser(u.id, { is_active: !u.is_active })} className="btn btn-sm" style={{ background: u.is_active ? '#fee2e2' : '#dcfce7', color: u.is_active ? '#b91c1c' : '#15803d', border: 'none' }}>
-                            {u.is_active ? 'Deactivate' : 'Activate'}
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <div>
+                          <p style={{ fontWeight: 600, fontSize: 13 }}>{u.first_name ? `${u.first_name} ${u.last_name}` : u.username}</p>
+                          <p style={{ fontSize: 11, color: 'var(--text-3)' }}>@{u.username}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td style={{ fontSize: 12, color: 'var(--text-2)' }}>{u.email}</td>
+                    <td>
+                      <select value={u.role} onChange={e => upd(u.id, { role: e.target.value })} style={{ fontSize: 12, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                        <option value="employee">Employee</option>
+                        <option value="technician">Technician</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </td>
+                    <td>
+                      <select value={u.department || ''} onChange={e => upd(u.id, { department: e.target.value || null })} style={{ fontSize: 12, padding: '4px 8px', borderRadius: 'var(--r-sm)', border: '1px solid var(--border)' }}>
+                        <option value="">None</option>
+                        {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      </select>
+                    </td>
+                    <td><span style={{ fontSize: 12, fontWeight: 600, color: u.is_active ? 'var(--green)' : 'var(--text-3)' }}>{u.is_active ? '● Active' : '○ Inactive'}</span></td>
+                    <td style={{ fontSize: 12, color: 'var(--text-3)' }}>{new Date(u.date_joined).toLocaleDateString()}</td>
+                    <td>
+                      {u.id !== user?.id && (
+                        <button onClick={() => upd(u.id, { is_active: !u.is_active })} className="btn btn-sm" style={{ background: u.is_active ? 'var(--red-bg)' : 'var(--green-bg)', color: u.is_active ? 'var(--red)' : 'var(--green)', border: 'none', fontWeight: 600 }}>
+                          {u.is_active ? 'Deactivate' : 'Activate'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

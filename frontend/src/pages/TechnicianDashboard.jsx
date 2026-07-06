@@ -14,35 +14,16 @@ export default function TechnicianDashboard() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const toast = useToast();
+  const logout = () => { localStorage.clear(); window.location.href = '/login'; };
 
   useEffect(() => {
-    const fetchData = async () => {
+    (async () => {
       try {
-        const [userRes, ticketsRes, statsRes] = await Promise.all([
-          api.get('/auth/me/'), api.get('/tickets/technician/'), api.get('/stats/technician/')
-        ]);
-        setUser(userRes.data);
-        setTickets(ticketsRes.data);
-        setStats(statsRes.data);
-      } catch (err) {
-        if (err.response?.status === 401) navigate('/login');
-        else toast?.error('Failed to load dashboard');
-      } finally { setLoading(false); }
-    };
-    fetchData();
-
-    const ws = new WebSocket('ws://127.0.0.1:8000/ws/tickets/');
-    ws.onmessage = (e) => {
-      const data = JSON.parse(e.data);
-      if (data.type === 'ticket_update') {
-        setTickets(prev => prev.map(t => t.id === data.ticket.id ? { ...t, ...data.ticket } : t));
-        toast?.info(`Ticket ${data.ticket.ticket_number} updated`);
-      }
-    };
-    return () => ws.close();
+        const [u, t, s] = await Promise.all([api.get('/auth/me/'), api.get('/tickets/technician/'), api.get('/stats/technician/')]);
+        setUser(u.data); setTickets(t.data); setStats(s.data);
+      } catch (e) { navigate('/login'); } finally { setLoading(false); }
+    })();
   }, []);
-
-  const logout = () => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.location.href = '/login'; };
 
   const filtered = filter === 'all' ? tickets : tickets.filter(t => t.status === filter);
 
@@ -54,97 +35,74 @@ export default function TechnicianDashboard() {
       <div className="main-content">
         <div className="topbar">
           <div>
-            <h1 style={{ fontSize: '18px', fontWeight: '700' }}>Technician Dashboard</h1>
-            <p style={{ fontSize: '12px', color: '#64748b' }}>Welcome back, {user?.first_name}</p>
+            <p className="topbar-title">Dashboard</p>
+            <p className="topbar-sub">Welcome back, {user?.first_name}</p>
           </div>
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <div className="topbar-actions">
             <NotificationCenter userId={user?.id} />
-            <a href="/technician/queue" className="btn btn-primary">📥 Open Queue</a>
+            <a href="/technician/queue" className="btn btn-primary">Open queue</a>
           </div>
         </div>
 
-        <div className="page-content">
-          {/* KPI cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+        <div className="page">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14, marginBottom: 24 }}>
             {[
-              { label: 'Total Assigned', value: stats?.assigned || 0, color: '#1e3a5f', icon: '📋' },
-              { label: 'Pending', value: stats?.pending || 0, color: '#d97706', icon: '⏳' },
-              { label: 'Completed', value: stats?.completed || 0, color: '#16a34a', icon: '✅' },
-              { label: 'Avg Rating', value: stats?.avg_rating ? `${stats.avg_rating}/5` : '—', color: '#7c3aed', icon: '⭐' },
+              { label: 'Assigned', val: stats?.assigned || 0, color: 'var(--blue)' },
+              { label: 'Pending', val: stats?.pending || 0, color: 'var(--amber)' },
+              { label: 'Completed', val: stats?.completed || 0, color: 'var(--green)' },
+              { label: 'Avg rating', val: stats?.avg_rating ? `${stats.avg_rating}/5` : '—', color: 'var(--purple)' },
             ].map((s, i) => (
-              <div key={i} className="kpi-card fade-in" style={{ animationDelay: `${i * 0.05}s` }}>
-                <div className="accent-bar" style={{ background: s.color }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                  <span style={{ fontSize: '22px' }}>{s.icon}</span>
-                </div>
-                <p style={{ fontSize: '30px', fontWeight: '800', color: s.color, lineHeight: 1, marginBottom: '4px' }}>{s.value}</p>
-                <p style={{ fontSize: '12px', color: '#64748b' }}>{s.label}</p>
+              <div key={i} className={'kpi fade-up d' + (i+1)}>
+                <p className="kpi-label">{s.label}</p>
+                <p className="kpi-value" style={{ color: s.color }}>{s.val}</p>
+                {s.label === 'Avg rating' && <p className="kpi-sub">Based on resolved tickets</p>}
               </div>
             ))}
           </div>
 
-          {/* Avg resolution time */}
-          {stats?.avg_resolution_hours && (
-            <div className="card fade-in" style={{ padding: '16px 20px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-              <span style={{ fontSize: '24px' }}>⏱️</span>
-              <div>
-                <p style={{ fontWeight: '700', fontSize: '14px' }}>Average Resolution Time</p>
-                <p style={{ fontSize: '13px', color: '#64748b' }}>{stats.avg_resolution_hours} hours per ticket</p>
-              </div>
-            </div>
-          )}
-
-          {/* Filter tabs */}
-          <div style={{ display: 'flex', gap: '6px', marginBottom: '16px' }}>
-            {['all', 'assigned', 'in_progress', 'resolved'].map(s => (
+          <div style={{ display: 'flex', gap: 6, marginBottom: 14 }}>
+            {['all','assigned','in_progress','resolved'].map(s => (
               <button key={s} onClick={() => setFilter(s)} style={{
-                padding: '7px 14px', borderRadius: '8px', border: filter === s ? 'none' : '1px solid #e2e8f0',
-                cursor: 'pointer', fontSize: '12px', fontWeight: '600',
-                background: filter === s ? '#1e3a5f' : 'white',
-                color: filter === s ? 'white' : '#475569',
-              }}>
-                {s === 'all' ? 'All' : s.replace('_', ' ')}
-              </button>
+                padding: '5px 12px', borderRadius: 'var(--r-sm)', border: filter === s ? 'none' : '1px solid var(--border)',
+                fontSize: 12, fontWeight: 600, cursor: 'pointer',
+                background: filter === s ? 'var(--ink)' : '#fff',
+                color: filter === s ? '#fff' : 'var(--text-2)',
+              }}>{s === 'all' ? 'All' : s.replace('_',' ')}</button>
             ))}
           </div>
 
-          {/* Tickets table */}
-          <div className="card fade-in" style={{ overflow: 'hidden' }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between' }}>
-              <h3 style={{ fontWeight: '700', fontSize: '15px' }}>Assigned Tickets</h3>
-              <span style={{ fontSize: '12px', color: '#64748b' }}>{filtered.length} tickets</span>
+          <div className="card overflow-x">
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between' }}>
+              <p style={{ fontWeight: 700, fontSize: 14 }}>Assigned tickets</p>
+              <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{filtered.length} tickets</span>
             </div>
             {filtered.length === 0 ? (
-              <div style={{ padding: '48px', textAlign: 'center' }}>
-                <p style={{ fontSize: '32px', marginBottom: '12px' }}>🎉</p>
-                <p style={{ color: '#64748b', marginBottom: '16px' }}>No tickets here. Check the queue!</p>
-                <a href="/technician/queue" className="btn btn-primary">Browse open queue →</a>
+              <div style={{ padding: '40px 16px', textAlign: 'center' }}>
+                <p style={{ fontSize: 13, color: 'var(--text-3)', marginBottom: 12 }}>No tickets here. Browse the queue.</p>
+                <a href="/technician/queue" className="btn btn-primary">Browse queue →</a>
               </div>
             ) : (
-              <div className="table-wrapper">
-                <table>
-                  <thead><tr><th>Ticket</th><th>Priority</th><th>Status</th><th>Employee</th><th>Created</th></tr></thead>
-                  <tbody>
-                    {filtered.map(t => (
-                      <tr key={t.id} onClick={() => navigate(`/tickets/${t.id}`)} style={{ cursor: 'pointer' }}>
-                        <td>
-                          <p style={{ fontWeight: '600', color: '#1e3a5f' }}>{t.ticket_number}</p>
-                          <p style={{ fontSize: '12px', color: '#64748b', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</p>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span className={'priority-dot ' + t.priority} />
-                            <span className={'badge badge-' + t.priority}>{t.priority}</span>
-                          </div>
-                        </td>
-                        <td><span className={'badge badge-' + t.status}>{t.status.replace('_', ' ')}</span></td>
-                        <td style={{ fontSize: '12px' }}>{t.created_by_name}</td>
-                        <td style={{ fontSize: '12px', color: '#94a3b8' }}>{new Date(t.created_at).toLocaleDateString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <table className="tbl">
+                <thead><tr><th>Ticket</th><th>Priority</th><th>Status</th><th>Employee</th><th>Created</th></tr></thead>
+                <tbody>
+                  {filtered.map(t => (
+                    <tr key={t.id} onClick={() => navigate(`/tickets/${t.id}`)}>
+                      <td>
+                        <p style={{ fontWeight: 600, color: 'var(--blue)', fontSize: 12 }}>{t.ticket_number}</p>
+                        <p className="truncate" style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: 200 }}>{t.title}</p>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span className={'p-dot ' + t.priority} /><span className={'badge badge-' + t.priority}>{t.priority}</span>
+                        </div>
+                      </td>
+                      <td><span className={'badge badge-' + t.status}>{t.status.replace('_',' ')}</span></td>
+                      <td style={{ fontSize: 12, color: 'var(--text-2)' }}>{t.created_by_name}</td>
+                      <td style={{ fontSize: 12, color: 'var(--text-3)' }}>{new Date(t.created_at).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </div>

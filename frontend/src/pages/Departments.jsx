@@ -7,35 +7,29 @@ import api from '../api/axios';
 
 export default function Departments() {
   const [user, setUser] = useState(null);
-  const [departments, setDepartments] = useState([]);
+  const [depts, setDepts] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', description: '' });
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const toast = useToast();
+  const logout = () => { localStorage.clear(); window.location.href = '/login'; };
 
-  const fetchData = async () => {
+  const load = async () => {
     try {
-      const [userRes, deptRes] = await Promise.all([api.get('/auth/me/'), api.get('/departments/')]);
-      setUser(userRes.data);
-      setDepartments(deptRes.data);
-    } catch (err) { if (err.response?.status === 401) navigate('/login'); }
-    finally { setLoading(false); }
+      const [u, d] = await Promise.all([api.get('/auth/me/'), api.get('/departments/')]);
+      setUser(u.data); setDepts(d.data);
+    } catch (e) { navigate('/login'); } finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { load(); }, []);
 
-  const logout = () => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.location.href = '/login'; };
-
-  const handleSubmit = async (e) => {
+  const submit = async e => {
     e.preventDefault();
     try {
       await api.post('/departments/', form);
-      toast?.success('Department added!');
-      setForm({ name: '', description: '' });
-      setShowForm(false);
-      fetchData();
-    } catch (err) { toast?.error('Failed to add department.'); }
+      toast?.success('Department added'); setForm({ name: '', description: '' }); setShowForm(false); load();
+    } catch (_) { toast?.error('Failed to add department'); }
   };
 
   if (loading) return <div className="app-shell"><Sidebar role="admin" user={null} onLogout={logout} /><div className="main-content"><PageLoader /></div></div>;
@@ -46,39 +40,31 @@ export default function Departments() {
       <div className="main-content">
         <div className="topbar">
           <div>
-            <h1 style={{ fontSize: '18px', fontWeight: '700' }}>Departments</h1>
-            <p style={{ fontSize: '12px', color: '#64748b' }}>{departments.length} departments</p>
+            <p className="topbar-title">Departments</p>
+            <p className="topbar-sub">{depts.length} departments</p>
           </div>
-          <button onClick={() => setShowForm(!showForm)} className="btn btn-primary">{showForm ? '✕ Cancel' : '+ Add Department'}</button>
+          <button onClick={() => setShowForm(s => !s)} className="btn btn-primary">{showForm ? 'Cancel' : 'Add department'}</button>
         </div>
 
-        <div className="page-content">
+        <div className="page">
           {showForm && (
-            <div className="card fade-in" style={{ padding: '24px', marginBottom: '24px', maxWidth: '480px' }}>
-              <h3 style={{ fontWeight: '700', marginBottom: '16px' }}>New Department</h3>
-              <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div className="form-group">
-                  <label className="form-label">Name</label>
-                  <input className="input-field" placeholder="Department name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Description</label>
-                  <textarea className="input-field" rows={3} placeholder="Optional description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
-                </div>
-                <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>Add Department →</button>
+            <div className="card" style={{ padding: 20, marginBottom: 20, maxWidth: 480 }}>
+              <p style={{ fontWeight: 700, fontSize: 14, marginBottom: 14 }}>New department</p>
+              <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div><label className="form-label">Name</label><input className="input-field" value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} required /></div>
+                <div><label className="form-label">Description</label><textarea className="input-field" rows={3} value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} /></div>
+                <button type="submit" className="btn btn-primary" style={{ alignSelf: 'flex-start' }}>Add department</button>
               </form>
             </div>
           )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-            {departments.map((d, i) => (
-              <div key={d.id} className={'card fade-in'} style={{ padding: '20px', animationDelay: `${i * 0.05}s` }}>
-                <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', marginBottom: '12px' }}>🏢</div>
-                <p style={{ fontWeight: '700', fontSize: '15px', marginBottom: '4px' }}>{d.name}</p>
-                <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '12px', lineHeight: '1.5' }}>{d.description || 'No description provided'}</p>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: '600', color: '#1e3a5f' }}>👥 {d.member_count} members</span>
-                </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
+            {depts.map((d, i) => (
+              <div key={d.id} className="card" style={{ padding: 18 }}>
+                <div style={{ width: 38, height: 38, background: 'var(--blue-light)', borderRadius: 'var(--r-sm)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, marginBottom: 12 }}>◫</div>
+                <p style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>{d.name}</p>
+                <p style={{ fontSize: 12, color: 'var(--text-3)', marginBottom: 12, lineHeight: 1.5 }}>{d.description || 'No description'}</p>
+                <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue)' }}>{d.member_count} members</p>
               </div>
             ))}
           </div>

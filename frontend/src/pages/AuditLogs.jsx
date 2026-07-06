@@ -10,20 +10,16 @@ export default function AuditLogs() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const logout = () => { localStorage.clear(); window.location.href = '/login'; };
 
   useEffect(() => {
-    const fetchData = async () => {
+    (async () => {
       try {
-        const [userRes, logsRes] = await Promise.all([api.get('/auth/me/'), api.get('/audit-logs/')]);
-        setUser(userRes.data);
-        setLogs(logsRes.data);
-      } catch (err) { if (err.response?.status === 401) navigate('/login'); }
-      finally { setLoading(false); }
-    };
-    fetchData();
+        const [u, l] = await Promise.all([api.get('/auth/me/'), api.get('/audit-logs/')]);
+        setUser(u.data); setLogs(l.data);
+      } catch (e) { navigate('/login'); } finally { setLoading(false); }
+    })();
   }, []);
-
-  const logout = () => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.location.href = '/login'; };
 
   const filtered = logs.filter(l => !search || l.action.toLowerCase().includes(search.toLowerCase()) || (l.username || '').toLowerCase().includes(search.toLowerCase()));
 
@@ -35,38 +31,35 @@ export default function AuditLogs() {
       <div className="main-content">
         <div className="topbar">
           <div>
-            <h1 style={{ fontSize: '18px', fontWeight: '700' }}>Audit Logs</h1>
-            <p style={{ fontSize: '12px', color: '#64748b' }}>{logs.length} log entries</p>
+            <p className="topbar-title">Audit Logs</p>
+            <p className="topbar-sub">{logs.length} entries</p>
           </div>
         </div>
 
-        <div className="page-content">
-          <div className="search-wrapper fade-in" style={{ marginBottom: '16px' }}>
-            <span className="search-icon">🔍</span>
-            <input className="input-field" placeholder="Search logs..." value={search} onChange={e => setSearch(e.target.value)} />
+        <div className="page">
+          <div className="search-box" style={{ marginBottom: 14 }}>
+            <input className="input-field" placeholder="Search logs…" value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft: 34 }} />
           </div>
 
-          <div className="card fade-in stagger-1" style={{ overflow: 'hidden' }}>
-            <div className="table-wrapper">
-              <table>
-                <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
-                <tbody>
-                  {filtered.map(l => (
-                    <tr key={l.id}>
-                      <td style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap' }}>
-                        {new Date(l.timestamp).toLocaleString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                      </td>
-                      <td>
-                        <p style={{ fontWeight: '600', fontSize: '13px' }}>{l.user_name || 'System'}</p>
-                        <p style={{ fontSize: '11px', color: '#94a3b8' }}>@{l.username}</p>
-                      </td>
-                      <td style={{ fontSize: '13px' }}>{l.action}</td>
-                      <td style={{ fontSize: '12px', color: '#64748b', maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.details || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div className="card overflow-x">
+            <table className="tbl">
+              <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
+              <tbody>
+                {filtered.map(l => (
+                  <tr key={l.id}>
+                    <td style={{ fontSize: 12, color: 'var(--text-3)', whiteSpace: 'nowrap' }}>
+                      {new Date(l.timestamp).toLocaleString('en-KE', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </td>
+                    <td>
+                      <p style={{ fontWeight: 600, fontSize: 13 }}>{l.user_name || 'System'}</p>
+                      <p style={{ fontSize: 11, color: 'var(--text-3)' }}>@{l.username}</p>
+                    </td>
+                    <td style={{ fontSize: 13 }}>{l.action}</td>
+                    <td className="truncate" style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: 220 }}>{l.details || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

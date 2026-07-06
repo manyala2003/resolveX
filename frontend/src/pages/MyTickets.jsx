@@ -6,8 +6,6 @@ import { PageLoader } from '../components/LoadingSpinner';
 import { useToast } from '../components/Toast';
 import api from '../api/axios';
 
-const STATUS_FILTERS = ['all', 'new', 'assigned', 'in_progress', 'resolved', 'closed'];
-
 export default function MyTickets() {
   const [user, setUser] = useState(null);
   const [tickets, setTickets] = useState([]);
@@ -16,33 +14,23 @@ export default function MyTickets() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const toast = useToast();
+  const logout = () => { localStorage.clear(); window.location.href = '/login'; };
 
   useEffect(() => {
-    const fetchData = async () => {
+    (async () => {
       try {
-        const [userRes, ticketsRes] = await Promise.all([api.get('/auth/me/'), api.get('/tickets/mine/')]);
-        setUser(userRes.data);
-        setTickets(ticketsRes.data);
-      } catch (err) {
-        if (err.response?.status === 401) navigate('/login');
-        else toast?.error('Failed to load tickets');
-      } finally { setLoading(false); }
-    };
-    fetchData();
+        const [u, t] = await Promise.all([api.get('/auth/me/'), api.get('/tickets/mine/')]);
+        setUser(u.data); setTickets(t.data);
+      } catch (e) { navigate('/login'); } finally { setLoading(false); }
+    })();
   }, []);
 
-  const logout = () => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.location.href = '/login'; };
-
+  const FILTERS = ['all','new','assigned','in_progress','resolved','closed'];
   const filtered = tickets.filter(t => {
-    const matchFilter = filter === 'all' || t.status === filter;
-    const matchSearch = !search || t.title.toLowerCase().includes(search.toLowerCase()) || t.ticket_number.toLowerCase().includes(search.toLowerCase());
-    return matchFilter && matchSearch;
+    const ms = filter === 'all' || t.status === filter;
+    const mq = !search || t.title.toLowerCase().includes(search.toLowerCase()) || t.ticket_number.includes(search);
+    return ms && mq;
   });
-
-  const counts = STATUS_FILTERS.reduce((acc, s) => {
-    acc[s] = s === 'all' ? tickets.length : tickets.filter(t => t.status === s).length;
-    return acc;
-  }, {});
 
   if (loading) return <div className="app-shell"><Sidebar role="employee" user={null} onLogout={logout} /><div className="main-content"><PageLoader /></div></div>;
 
@@ -52,75 +40,66 @@ export default function MyTickets() {
       <div className="main-content">
         <div className="topbar">
           <div>
-            <h1 style={{ fontSize: '18px', fontWeight: '700' }}>My Tickets</h1>
-            <p style={{ fontSize: '12px', color: '#64748b' }}>{tickets.length} total tickets</p>
+            <p className="topbar-title">My Tickets</p>
+            <p className="topbar-sub">{tickets.length} total</p>
           </div>
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <div className="topbar-actions">
             <NotificationCenter userId={user?.id} />
-            <a href="/tickets/new" className="btn btn-primary">➕ New Ticket</a>
+            <a href="/tickets/new" className="btn btn-primary">New ticket</a>
           </div>
         </div>
 
-        <div className="page-content">
-          {/* Status tabs */}
-          <div className="fade-in" style={{ display: 'flex', gap: '6px', marginBottom: '20px', overflowX: 'auto', paddingBottom: '4px' }}>
-            {STATUS_FILTERS.map(s => (
+        <div className="page">
+          {/* Filters */}
+          <div style={{ display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' }}>
+            {FILTERS.map(s => (
               <button key={s} onClick={() => setFilter(s)} style={{
-                padding: '7px 14px', borderRadius: '8px', border: 'none', cursor: 'pointer',
-                fontSize: '12px', fontWeight: '600', whiteSpace: 'nowrap', transition: 'all 0.15s',
-                background: filter === s ? '#1e3a5f' : 'white',
-                color: filter === s ? 'white' : '#475569',
-                boxShadow: filter === s ? '0 2px 8px rgba(30,58,95,0.3)' : 'none',
-                border: filter === s ? 'none' : '1px solid #e2e8f0',
+                padding: '5px 12px', borderRadius: 'var(--r-sm)', border: filter === s ? 'none' : '1px solid var(--border)',
+                fontSize: 12, fontWeight: 600, cursor: 'pointer', transition: 'all 0.12s',
+                background: filter === s ? 'var(--ink)' : '#fff', color: filter === s ? '#fff' : 'var(--text-2)',
               }}>
                 {s === 'all' ? 'All' : s.replace('_', ' ')}
-                {counts[s] > 0 && <span style={{ marginLeft: '6px', background: filter === s ? 'rgba(255,255,255,0.25)' : '#f1f5f9', padding: '1px 6px', borderRadius: '999px', fontSize: '10px' }}>{counts[s]}</span>}
+                <span style={{ marginLeft: 5, opacity: 0.6, fontSize: 11 }}>
+                  {s === 'all' ? tickets.length : tickets.filter(t => t.status === s).length}
+                </span>
               </button>
             ))}
           </div>
 
           {/* Search */}
-          <div className="search-wrapper fade-in stagger-1" style={{ marginBottom: '16px' }}>
-            <span className="search-icon">🔍</span>
-            <input className="input-field" placeholder="Search by ticket number or title..." value={search} onChange={e => setSearch(e.target.value)} />
+          <div className="search-box" style={{ marginBottom: 14 }}>
+            <input className="input-field" placeholder="Search tickets…" value={search} onChange={e => setSearch(e.target.value)} style={{ paddingLeft: 34 }} />
           </div>
 
-          {/* Table */}
-          <div className="card fade-in stagger-2" style={{ overflow: 'hidden' }}>
+          <div className="card overflow-x">
             {filtered.length === 0 ? (
-              <div style={{ padding: '48px', textAlign: 'center' }}>
-                <p style={{ fontSize: '32px', marginBottom: '12px' }}>📭</p>
-                <p style={{ color: '#64748b', marginBottom: '16px' }}>No tickets found</p>
-                <a href="/tickets/new" className="btn btn-primary">Submit a ticket</a>
+              <div style={{ padding: '40px 16px', textAlign: 'center' }}>
+                <p style={{ fontSize: 13, color: 'var(--text-3)' }}>No tickets match your filter.</p>
               </div>
             ) : (
-              <div className="table-wrapper">
-                <table>
-                  <thead>
-                    <tr><th>Ticket</th><th>Category</th><th>Priority</th><th>Status</th><th>Assigned To</th><th>Created</th></tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map(t => (
-                      <tr key={t.id} onClick={() => navigate(`/tickets/${t.id}`)} style={{ cursor: 'pointer' }}>
-                        <td>
-                          <p style={{ fontWeight: '600', color: '#1e3a5f', fontSize: '13px' }}>{t.ticket_number}</p>
-                          <p style={{ fontSize: '12px', color: '#64748b', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</p>
-                        </td>
-                        <td><span style={{ textTransform: 'capitalize', fontSize: '12px' }}>{t.category}</span></td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span className={'priority-dot ' + t.priority} />
-                            <span className={'badge badge-' + t.priority}>{t.priority}</span>
-                          </div>
-                        </td>
-                        <td><span className={'badge badge-' + t.status}>{t.status.replace('_', ' ')}</span></td>
-                        <td style={{ fontSize: '12px', color: '#475569' }}>{t.assigned_to_name || <span style={{ color: '#94a3b8' }}>Unassigned</span>}</td>
-                        <td style={{ fontSize: '12px', color: '#94a3b8' }}>{new Date(t.created_at).toLocaleDateString()}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <table className="tbl">
+                <thead><tr><th>Ticket</th><th>Category</th><th>Priority</th><th>Status</th><th>Assigned to</th><th>Date</th></tr></thead>
+                <tbody>
+                  {filtered.map(t => (
+                    <tr key={t.id} onClick={() => navigate(`/tickets/${t.id}`)}>
+                      <td>
+                        <p style={{ fontWeight: 600, color: 'var(--blue)', fontSize: 12 }}>{t.ticket_number}</p>
+                        <p className="truncate" style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: 220 }}>{t.title}</p>
+                      </td>
+                      <td style={{ fontSize: 12, textTransform: 'capitalize', color: 'var(--text-2)' }}>{t.category}</td>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span className={'p-dot ' + t.priority} />
+                          <span className={'badge badge-' + t.priority}>{t.priority}</span>
+                        </div>
+                      </td>
+                      <td><span className={'badge badge-' + t.status}>{t.status.replace('_', ' ')}</span></td>
+                      <td style={{ fontSize: 12, color: 'var(--text-2)' }}>{t.assigned_to_name || <span style={{ color: 'var(--text-3)' }}>—</span>}</td>
+                      <td style={{ fontSize: 12, color: 'var(--text-3)' }}>{new Date(t.created_at).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
         </div>

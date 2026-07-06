@@ -1,34 +1,30 @@
-export function Spinner({ size = 24, color = '#1e3a5f' }) {
+export function Spinner({ size = 18, color = '#1A56DB' }) {
   return (
-    <div style={{ width: size, height: size, borderRadius: '50%', border: `3px solid ${color}20`, borderTop: `3px solid ${color}`, animation: 'spin 0.7s linear infinite' }} />
+    <span style={{ display: 'inline-block', width: size, height: size, border: `2px solid ${color}25`, borderTop: `2px solid ${color}`, borderRadius: '50%', animation: 'spin 0.65s linear infinite', flexShrink: 0 }} />
   );
 }
 
 export function PageLoader() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '400px', flexDirection: 'column', gap: '16px' }}>
-      <Spinner size={40} />
-      <p style={{ color: '#64748b', fontSize: '14px' }}>Loading...</p>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', gap: 14 }}>
+      <Spinner size={36} />
+      <p style={{ fontSize: 13, color: '#94A3B8', fontWeight: 500 }}>Loading…</p>
     </div>
   );
 }
 
-export function SkeletonCard() {
+export function TableSkeleton({ rows = 5, cols = 5 }) {
   return (
-    <div className="card" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div className="skeleton" style={{ height: '20px', width: '40%' }} />
-      <div className="skeleton" style={{ height: '14px', width: '70%' }} />
-      <div className="skeleton" style={{ height: '14px', width: '55%' }} />
-    </div>
-  );
-}
-
-export function SkeletonRow() {
-  return (
-    <tr>
-      {[1,2,3,4,5].map(i => (
-        <td key={i}><div className="skeleton" style={{ height: '14px', width: i === 2 ? '80%' : '60%' }} /></td>
+    <>
+      {Array.from({ length: rows }).map((_, r) => (
+        <tr key={r}>
+          {Array.from({ length: cols }).map((_, c) => (
+            <td key={c} style={{ padding: '12px 16px' }}>
+              <div className="skel" style={{ height: 13, width: c === 0 ? '60%' : c === 1 ? '80%' : '50%' }} />
+            </td>
+          ))}
+        </tr>
       ))}
-    </tr>
+    </>
   );
 }
