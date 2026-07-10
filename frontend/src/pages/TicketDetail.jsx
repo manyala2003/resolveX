@@ -4,6 +4,87 @@ import Sidebar from '../components/Sidebar';
 import { PageLoader, Spinner } from '../components/LoadingSpinner';
 import { useToast } from '../components/Toast';
 import api from '../api/axios';
+import SLABadge from '../components/SLABadge';
+
+function MergeTicketPanel({ ticketId, ticketNumber, onMerged }) {
+  const [show, setShow] = useState(false);
+  const [targetId, setTargetId] = useState('');
+  const [merging, setMerging] = useState(false);
+  const toast = useToast();
+
+  const merge = async () => {
+    if (!targetId) return;
+    setMerging(true);
+    try {
+      await api.post('/tickets/merge/', { primary_id: Number(targetId), duplicate_id: ticketId });
+      toast?.success(`Ticket ${ticketNumber} merged successfully`);
+      onMerged();
+      setShow(false);
+    } catch (_) { toast?.error('Merge failed'); }
+    finally { setMerging(false); }
+  };
+
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: show ? 10 : 0 }}>
+        <p style={{ fontWeight: 700, fontSize: 13 }}>Merge ticket</p>
+        <button onClick={() => setShow(s => !s)} className="btn btn-ghost btn-sm">{show ? 'Cancel' : 'Merge'}</button>
+      </div>
+      {show && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <p style={{ fontSize: 12, color: 'var(--text-3)' }}>Enter the ID of the primary ticket to merge this into:</p>
+          <input className="input-field" placeholder="Primary ticket ID (number)" value={targetId} onChange={e => setTargetId(e.target.value)} type="number" />
+          <button onClick={merge} disabled={!targetId || merging} className="btn btn-danger btn-sm">
+            {merging ? <Spinner size={12} color="#fff" /> : '⚠️ Merge & close this ticket'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AiResolutionButton({ ticketId, existing, onLoad }) {
+  const [loading, setLoading] = useState(false);
+  const [dots, setDots] = useState('');
+  const toast = useToast();
+
+  useEffect(() => {
+    if (!loading) return;
+    const t = setInterval(() => setDots(d => d.length >= 3 ? '' : d + '.'), 500);
+    return () => clearInterval(t);
+  }, [loading]);
+
+  const get = async (force = false) => {
+    setLoading(true);
+    try {
+      await api.post(`/tickets/${ticketId}/ai-resolution/`, { force: force ? 'true' : 'false' });
+      await onLoad();
+      toast?.success('AI resolution ready!');
+    } catch (e) {
+      if (e.code === 'ECONNABORTED' || e.message?.includes('timeout')) {
+        toast?.warning('AI is taking long. Using smart fallback resolution.');
+        await onLoad();
+      } else {
+        toast?.error('Failed. Is Ollama running? (ollama serve)');
+      }
+    } finally { setLoading(false); }
+  };
+
+  return (
+    <div style={{ display: 'flex', gap: 6 }}>
+      <button onClick={() => get(false)} disabled={loading} className="btn btn-sm"
+        style={{ background: 'var(--purple)', color: '#fff', fontSize: 11, minWidth: 120 }}>
+        {loading ? `Thinking${dots}` : existing ? '↺ Refresh' : '🤖 Get AI resolution'}
+      </button>
+      {existing && !loading && (
+        <button onClick={() => get(true)} disabled={loading} className="btn btn-sm btn-ghost"
+          style={{ fontSize: 11 }} title="Force regenerate with Ollama">
+          ↺
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Stars({ value, onChange, readonly }) {
   const [hov, setHov] = useState(0);
@@ -195,6 +276,22 @@ export default function TicketDetail() {
                 </div>
               )}
 
+              {/* AI suggested resolution for technicians */}
+              {isTechAdmin && (
+                <div className="card" style={{ padding: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <p style={{ fontWeight: 600, fontSize: 13 }}>🤖 AI Resolution Assistant</p>
+                    <AiResolutionButton ticketId={ticket.id} existing={ticket.ai_suggested_resolution} onLoad={load} />
+                  </div>
+                  {ticket.ai_suggested_resolution && (
+                    <div style={{ background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: 8, padding: '12px 14px' }}>
+                      <p style={{ fontSize: 12, color: 'var(--purple)', fontWeight: 600, marginBottom: 6 }}>Suggested resolution steps:</p>
+                      <p style={{ fontSize: 12, color: '#4C1D95', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{ticket.ai_suggested_resolution}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Status update */}
               {isTechAdmin && ticket.status !== 'closed' && (
                 <div className="card" style={{ padding: 16 }}>
@@ -254,6 +351,10 @@ export default function TicketDetail() {
 
             {/* Side column */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* SLA indicator */}
+<div style={{ marginBottom: 12 }}>
+  <SLABadge slaStatus={ticket.sla_status} remainingHours={ticket.sla_remaining_hours} />
+</div>
               {/* Details */}
               <div className="card" style={{ padding: 16 }}>
                 <p style={{ fontWeight: 700, fontSize: 13, marginBottom: 12 }}>Details</p>
@@ -286,6 +387,36 @@ export default function TicketDetail() {
                     ↓ {a.file.split('/').pop()}
                   </a>
                 ))}
+                {/* Export & Share */}
+<div className="card" style={{ padding: 16 }}>
+  <p style={{ fontWeight: 700, fontSize: 13, marginBottom: 10 }}>Export & Share</p>
+  <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+    <button onClick={async () => {
+      try {
+        const r = await api.get(`/tickets/${id}/export-pdf/`, { responseType: 'blob' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.data]));
+        a.download = `ticket_${ticket.ticket_number}.pdf`;
+        a.click();
+        toast?.success('PDF downloaded');
+      } catch (_) { toast?.error('Export failed'); }
+    }} className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }}>
+      📄 Export as PDF
+    </button>
+    <button onClick={() => {
+      const url = `${window.location.origin}/status/${ticket.view_token}`;
+      navigator.clipboard.writeText(url);
+      toast?.success('Public link copied to clipboard');
+    }} className="btn btn-ghost btn-sm" style={{ justifyContent: 'flex-start' }}>
+      🔗 Copy public status link
+    </button>
+  </div>
+</div>
+
+{/* Merge (admin/technician only) */}
+{isTechAdmin && (
+  <MergeTicketPanel ticketId={ticket.id} ticketNumber={ticket.ticket_number} onMerged={load} />
+)}
                 <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
                   <input type="file" onChange={e => setFile(e.target.files[0])} style={{ fontSize: 12, flex: 1 }} />
                   <button onClick={uploadFile} disabled={!file} className="btn btn-ghost btn-sm">Upload</button>

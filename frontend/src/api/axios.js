@@ -4,7 +4,10 @@ const BASE_URL = window.location.hostname === 'localhost' || window.location.hos
   ? 'http://127.0.0.1:8000/api'
   : 'https://your-ngrok-url.ngrok-free.dev/api';
 
-const api = axios.create({ baseURL: BASE_URL });
+const api = axios.create({
+  baseURL: BASE_URL,
+  timeout: 60000, // 60 second timeout for AI calls
+});
 
 api.interceptors.request.use((config) => {
   const publicEndpoints = [

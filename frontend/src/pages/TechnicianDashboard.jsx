@@ -6,6 +6,33 @@ import { PageLoader } from '../components/LoadingSpinner';
 import { useToast } from '../components/Toast';
 import api from '../api/axios';
 
+function AvailabilityToggle() {
+  const [available, setAvailable] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const toast = useToast();
+
+  useEffect(() => {
+    api.get('/auth/me/').then(r => setAvailable(r.data.is_available)).catch(() => {});
+  }, []);
+
+  const toggle = async () => {
+    setLoading(true);
+    try {
+      const res = await api.patch('/auth/me/availability/');
+      setAvailable(res.data.is_available);
+      toast?.info(res.data.is_available ? 'You are now available for ticket assignment' : 'You are now set as unavailable');
+    } catch (_) { toast?.error('Failed to update availability'); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <button onClick={toggle} disabled={loading} className="btn btn-ghost btn-sm" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span style={{ width: 8, height: 8, borderRadius: '50%', background: available ? '#10B981' : '#94A3B8', display: 'inline-block' }} />
+      {loading ? 'Updating…' : available ? 'Available' : 'Unavailable'}
+    </button>
+  );
+}
+
 export default function TechnicianDashboard() {
   const [user, setUser] = useState(null);
   const [tickets, setTickets] = useState([]);
@@ -39,6 +66,7 @@ export default function TechnicianDashboard() {
             <p className="topbar-sub">Welcome back, {user?.first_name}</p>
           </div>
           <div className="topbar-actions">
+            <AvailabilityToggle />
             <NotificationCenter userId={user?.id} />
             <a href="/technician/queue" className="btn btn-primary">Open queue</a>
           </div>

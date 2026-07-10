@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import Ticket, Comment, Attachment
+from django.utils import timezone
 
 
 class CommentSerializer(serializers.ModelSerializer):
@@ -29,13 +30,16 @@ class TicketSerializer(serializers.ModelSerializer):
     attachments = AttachmentSerializer(many=True, read_only=True)
     comment_count = serializers.SerializerMethodField()
     queue_position = serializers.IntegerField(read_only=True)
+    sla_status = serializers.CharField(read_only=True)
+    sla_remaining_hours = serializers.FloatField(read_only=True)
 
     class Meta:
         model = Ticket
         fields = '__all__'
         read_only_fields = [
             'ticket_number', 'created_by', 'created_at', 'updated_at',
-            'resolved_at', 'closed_at', 'rated_at'
+            'resolved_at', 'closed_at', 'rated_at', 'sla_deadline',
+            'sla_breached', 'escalated', 'escalated_at',
         ]
 
     def get_comment_count(self, obj):

@@ -20,6 +20,8 @@ class User(AbstractUser):
     phone = models.CharField(max_length=20, blank=True)
     profile_photo = models.ImageField(upload_to='profiles/', null=True, blank=True)
     is_email_verified = models.BooleanField(default=False)
+    is_available = models.BooleanField(default=True)
+    theme = models.CharField(max_length=10, default='light')
     verification_code = models.CharField(max_length=6, blank=True)
 
     def __str__(self):

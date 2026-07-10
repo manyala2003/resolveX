@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import VerifyEmail from './pages/VerifyEmail';
@@ -14,7 +14,18 @@ import AdminUsers from './pages/AdminUsers';
 import Departments from './pages/Departments';
 import AuditLogs from './pages/AuditLogs';
 import KnowledgeBase from './pages/KnowledgeBase';
+import Profile from './pages/Profile';
+import PublicStatus from './pages/PublicStatus';
+import ChatWidget from './components/ChatWidget';
 import ProtectedRoute from './components/ProtectedRoute';
+
+function ChatWidgetWrapper() {
+  const { pathname } = useLocation();
+  const pub = ['/', '/login', '/register', '/verify-email', '/forgot-password'];
+  if (pub.includes(pathname) || pathname.startsWith('/status/')) return null;
+  if (!localStorage.getItem('access_token')) return null;
+  return <ChatWidget />;
+}
 
 function App() {
   return (
@@ -24,6 +35,7 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/verify-email" element={<VerifyEmail />} />
+        <Route path="/status/:token" element={<PublicStatus />} />
         <Route path="/dashboard" element={<ProtectedRoute><EmployeeDashboard /></ProtectedRoute>} />
         <Route path="/tickets/new" element={<ProtectedRoute><NewTicket /></ProtectedRoute>} />
         <Route path="/tickets/mine" element={<ProtectedRoute><MyTickets /></ProtectedRoute>} />
@@ -37,7 +49,9 @@ function App() {
         <Route path="/admin/departments" element={<ProtectedRoute><Departments /></ProtectedRoute>} />
         <Route path="/admin/audit" element={<ProtectedRoute><AuditLogs /></ProtectedRoute>} />
         <Route path="/knowledge" element={<ProtectedRoute><KnowledgeBase /></ProtectedRoute>} />
+        <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
       </Routes>
+      <ChatWidgetWrapper />
     </BrowserRouter>
   );
 }

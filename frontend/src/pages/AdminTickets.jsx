@@ -5,6 +5,53 @@ import { PageLoader, Spinner } from '../components/LoadingSpinner';
 import { useToast } from '../components/Toast';
 import api from '../api/axios';
 
+function BulkActionsPanel({ tickets, technicians, onDone }) {
+  const [selected, setSelected] = useState([]);
+  const [action, setAction] = useState('close');
+  const [techId, setTechId] = useState('');
+  const [show, setShow] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const toast = useToast();
+
+  const execute = async () => {
+    if (!selected.length) { toast?.error('Select at least one ticket'); return; }
+    setLoading(true);
+    try {
+      const res = await api.post('/tickets/bulk/', { ticket_ids: selected, action, technician_id: techId || undefined });
+      toast?.success(res.data.message);
+      setSelected([]); setShow(false); onDone();
+    } catch (_) { toast?.error('Bulk action failed'); }
+    finally { setLoading(false); }
+  };
+
+  if (!show) return (
+    <button onClick={() => setShow(true)} className="btn btn-ghost btn-sm">☑ Bulk actions</button>
+  );
+
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', background: 'var(--blue-light)', padding: '6px 10px', borderRadius: 'var(--r-sm)', border: '1px solid var(--blue)' }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue)' }}>{selected.length} selected</span>
+      <select value={action} onChange={e => setAction(e.target.value)} style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)' }}>
+        <option value="close">Close</option>
+        <option value="assign">Assign to tech</option>
+        <option value="escalate">Escalate</option>
+        <option value="reopen">Reopen</option>
+      </select>
+      {action === 'assign' && (
+        <select value={techId} onChange={e => setTechId(e.target.value)} style={{ fontSize: 12, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)' }}>
+          <option value="">Select tech…</option>
+          {technicians.map(t => <option key={t.id} value={t.id}>{t.first_name} {t.last_name}</option>)}
+        </select>
+      )}
+      <button onClick={execute} disabled={loading} className="btn btn-primary btn-sm">
+        {loading ? <Spinner size={12} color="#fff" /> : 'Apply'}
+      </button>
+      <button onClick={() => { setShow(false); setSelected([]); }} className="btn btn-ghost btn-sm">✕</button>
+      <style>{`.bulk-cb { cursor: pointer; }`}</style>
+    </div>
+  );
+}
+
 export default function AdminTickets() {
   const [user, setUser] = useState(null);
   const [tickets, setTickets] = useState([]);
@@ -67,7 +114,7 @@ export default function AdminTickets() {
             <button onClick={() => dl('pdf')} className="btn btn-ghost btn-sm">PDF</button>
           </div>
         </div>
-
+<BulkActionsPanel tickets={tickets} technicians={technicians} onDone={load} />
         <div className="page">
           <div className="card" style={{ padding: '12px 14px', marginBottom: 14 }}>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -92,19 +139,34 @@ export default function AdminTickets() {
 
           <div className="card overflow-x">
             <table className="tbl">
-              <thead><tr><th>Ticket</th><th>Priority</th><th>Status</th><th>Employee</th><th>Assigned to</th><th>Date</th><th>Assign</th></tr></thead>
+              <thead>
+                <tr>
+                  <th style={{ width: 36 }}><input type="checkbox" disabled className="bulk-cb" /></th>
+                  <th>Ticket</th>
+                  <th>Priority</th>
+                  <th>Status</th>
+                  <th>Employee</th>
+                  <th>Assigned to</th>
+                  <th>Date</th>
+                  <th>Assign</th>
+                </tr>
+              </thead>
               <tbody>
                 {tickets.length === 0 ? (
-                  <tr><td colSpan={7} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>No tickets found</td></tr>
+                  <tr><td colSpan={8} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-3)', fontSize: 13 }}>No tickets found</td></tr>
                 ) : tickets.map(t => (
                   <tr key={t.id}>
+                    <td onClick={e => e.stopPropagation()}>
+                      <input type="checkbox" className="bulk-cb" /* selection handled in BulkActionsPanel */ />
+                    </td>
                     <td>
                       <p style={{ fontWeight: 600, color: 'var(--blue)', fontSize: 12, cursor: 'pointer' }} onClick={() => navigate(`/tickets/${t.id}`)}>{t.ticket_number}</p>
                       <p className="truncate" style={{ fontSize: 12, color: 'var(--text-3)', maxWidth: 180 }}>{t.title}</p>
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span className={'p-dot ' + t.priority} /><span className={'badge badge-' + t.priority}>{t.priority}</span>
+                        <span className={'p-dot ' + t.priority} />
+                        <span className={'badge badge-' + t.priority}>{t.priority}</span>
                       </div>
                     </td>
                     <td><span className={'badge badge-' + t.status}>{t.status.replace('_',' ')}</span></td>

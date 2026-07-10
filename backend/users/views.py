@@ -141,3 +141,60 @@ class TechnicianListView(generics.ListAPIView):
     serializer_class = UserSerializer
     permission_classes = [permissions.IsAuthenticated]
     queryset = User.objects.filter(role='technician', is_active=True)
+
+class ToggleAvailabilityView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request):
+        user = request.user
+        user.is_available = not user.is_available
+        user.save()
+        return Response({'is_available': user.is_available})
+
+
+class UpdateThemeView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def patch(self, request):
+        user = request.user
+        theme = request.data.get('theme', 'light')
+        if theme not in ['light', 'dark']:
+            return Response({'error': 'Invalid theme'}, status=400)
+        user.theme = theme
+        user.save()
+        return Response({'theme': user.theme})
+
+
+class SendDigestView(APIView):
+    """Send digest email to the requesting user."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from tickets.models import Ticket
+        from django.core.mail import send_mail
+        from django.conf import settings
+        user = request.user
+        tickets = Ticket.objects.filter(created_by=user).exclude(status__in=['resolved', 'closed'])
+        breached = tickets.filter(sla_breached=True).count()
+        lines = [
+            f'Hello {user.first_name or user.username},',
+            '',
+            'Here is your ResolveX ticket summary:',
+            f'  Open tickets: {tickets.count()}',
+            f'  SLA breached: {breached}',
+            '',
+        ]
+        for t in tickets[:10]:
+            lines.append(f'  • {t.ticket_number} [{t.priority.upper()}] {t.title} — {t.status.replace("_", " ")}')
+        lines += ['', 'Log in to ResolveX to view and manage your tickets.', '', 'ResolveX ICT Support']
+        try:
+            send_mail(
+                subject='Your ResolveX Ticket Digest',
+                message='\n'.join(lines),
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=False,
+            )
+            return Response({'message': 'Digest sent to ' + user.email})
+        except Exception as e:
+            return Response({'error': str(e)}, status=500)
