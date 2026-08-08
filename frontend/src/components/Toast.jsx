@@ -1,6 +1,8 @@
 import { useState, createContext, useContext, useCallback } from 'react';
 
 const Ctx = createContext(null);
+const ICONS = { success: '✓', error: '✕', info: 'i', warning: '!' };
+const COLORS = { success: '#16A34A', error: '#DC2626', info: '#F59E0B', warning: '#EA580C' };
 
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
@@ -13,22 +15,23 @@ export function ToastProvider({ children }) {
 
   const remove = useCallback((id) => setToasts(p => p.filter(t => t.id !== id)), []);
 
-  const icons = { success: '✓', error: '✕', info: 'i', warning: '!' };
-  const colors = { success: '#059669', error: '#DC2626', info: '#1A56DB', warning: '#D97706' };
+  const api = {
+    success: m => add(m, 'success'),
+    error: m => add(m, 'error'),
+    info: m => add(m, 'info'),
+    warning: m => add(m, 'warning'),
+  };
 
   return (
-    <Ctx.Provider value={{
-      success: m => add(m, 'success'),
-      error: m => add(m, 'error'),
-      info: m => add(m, 'info'),
-      warning: m => add(m, 'warning'),
-    }}>
+    <Ctx.Provider value={api}>
       {children}
       <div className="toast-container">
         {toasts.map(t => (
           <div key={t.id} className={`toast toast-${t.type}`} onClick={() => remove(t.id)}>
-            <span style={{ width: 20, height: 20, borderRadius: '50%', background: colors[t.type], color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
-              {icons[t.type]}
+            <span className="toast-icon" style={{ color: COLORS[t.type] }}>
+              <span style={{ display: 'inline-flex', width: 16, height: 16, borderRadius: '50%', background: COLORS[t.type], alignItems: 'center', justifyContent: 'center', fontSize: 9, fontWeight: 700, color: '#fff' }}>
+                {ICONS[t.type]}
+              </span>
             </span>
             <span className="toast-msg">{t.msg}</span>
             <span className="toast-close">×</span>

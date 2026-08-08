@@ -55,7 +55,7 @@ export default function NewTicket() {
       timer.current = setTimeout(async () => {
         setAiLoading(true);
         try {
-          const r = await api.post('/ai/assist/', { title: form.title, description: form.description });
+          const r = await api.post('/ai/classify/', { title: form.title, description: form.description });
           setAi(r.data);
         } catch (_) {} finally { setAiLoading(false); }
       }, 900);
@@ -196,35 +196,65 @@ export default function NewTicket() {
                 {aiLoading && <p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 5, display: 'flex', alignItems: 'center', gap: 5 }}><Spinner size={10} color="var(--blue)" /> Analysing…</p>}
               </div>
 
-              {/* AI panel */}
-              {ai && !aiLoading && (
-                <div style={{ background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: 'var(--r)', padding: 14 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <p style={{ fontWeight: 700, fontSize: 12, color: 'var(--purple)' }}>🤖 AI Assistant</p>
-                    <button type="button" onClick={applyAi} className="btn btn-sm" style={{ background: 'var(--purple)', color: '#fff', fontSize: 11 }}>Apply</button>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
-                    <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE' }}>
-                      <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>Category</p>
-                      <p style={{ fontWeight: 600, fontSize: 13, textTransform: 'capitalize' }}>{ai.category}</p>
-                    </div>
-                    <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE' }}>
-                      <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>Priority</p>
-                      <span className={'badge badge-' + ai.priority}>{ai.priority}</span>
-                    </div>
-                    <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE' }}>
-                      <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>SLA</p>
-                      <p style={{ fontWeight: 700, fontSize: 13 }}>{ai.sla_hours}h</p>
-                    </div>
-                  </div>
-                  <div style={{ background: 'var(--card)', borderRadius: 6, padding: '10px 12px', border: '1px solid #DDD6FE' }}>
-                    <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Suggested steps</p>
-                    {ai.troubleshooting_steps.map((s, i) => (
-                      <p key={i} style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 4 }}><span style={{ color: 'var(--purple)', fontWeight: 700 }}>{i+1}.</span> {s}</p>
-                    ))}
-                  </div>
-                </div>
-              )}
+             {/* Enhanced AI Classification Panel */}
+{ai && !aiLoading && (
+  <div style={{ background: '#F5F3FF', border: '1px solid #DDD6FE', borderRadius: 'var(--r)', padding: 14 }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+      <div>
+        <p style={{ fontWeight: 700, fontSize: 12, color: 'var(--purple)' }}>🤖 AI Classification</p>
+        <p style={{ fontSize: 11, color: 'var(--text-3)' }}>Confidence: {ai.confidence}%</p>
+      </div>
+      <button type="button" onClick={applyAi} className="btn btn-sm" style={{ background: 'var(--purple)', color: '#fff', fontSize: 11 }}>Apply</button>
+    </div>
+
+    {/* Confidence bar */}
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ height: 5, background: 'var(--border)', borderRadius: 3, overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: `${ai.confidence}%`, background: ai.confidence > 70 ? 'var(--green)' : ai.confidence > 40 ? 'var(--amber)' : 'var(--red)', borderRadius: 3, transition: 'width 0.5s ease' }} />
+      </div>
+    </div>
+
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
+      <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE' }}>
+        <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>Category</p>
+        <p style={{ fontWeight: 700, fontSize: 13, textTransform: 'capitalize' }}>{ai.category}</p>
+      </div>
+      <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE' }}>
+        <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>Priority</p>
+        <span className={'badge badge-' + ai.priority}>{ai.priority}</span>
+      </div>
+      <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE' }}>
+        <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>SLA</p>
+        <p style={{ fontWeight: 700, fontSize: 13 }}>{ai.sla_hours}h</p>
+      </div>
+    </div>
+
+    {ai.routing && (
+      <div style={{ background: 'var(--card)', borderRadius: 6, padding: '8px 10px', border: '1px solid #DDD6FE', marginBottom: 8 }}>
+        <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 3 }}>Routed to</p>
+        <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--blue)' }}>→ {ai.routing}</p>
+      </div>
+    )}
+
+    {ai.matched_keywords?.length > 0 && (
+      <div style={{ marginBottom: 8 }}>
+        <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>Detected keywords</p>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {ai.matched_keywords.map((kw, i) => (
+            <span key={i} style={{ fontSize: 10, background: '#EDE9FE', color: 'var(--purple)', padding: '2px 7px', borderRadius: 4, fontWeight: 600 }}>{kw}</span>
+          ))}
+        </div>
+      </div>
+    )}
+
+    <div style={{ background: 'var(--card)', borderRadius: 6, padding: '10px 12px', border: '1px solid #DDD6FE' }}>
+      <p style={{ fontSize: 10, color: 'var(--text-3)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 6 }}>Suggested steps</p>
+      {ai.troubleshooting_steps?.map((s, i) => (
+        <p key={i} style={{ fontSize: 12, color: 'var(--text-2)', marginBottom: 4 }}><span style={{ color: 'var(--purple)', fontWeight: 700 }}>{i+1}.</span> {s}</p>
+      ))}
+    </div>
+  </div>
+)}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>

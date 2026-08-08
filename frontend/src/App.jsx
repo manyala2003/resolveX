@@ -18,6 +18,11 @@ import Profile from './pages/Profile';
 import PublicStatus from './pages/PublicStatus';
 import ChatWidget from './components/ChatWidget';
 import ProtectedRoute from './components/ProtectedRoute';
+import PredictiveAnalytics from './pages/PredictiveAnalytics';
+import Articles from './pages/Articles';
+import RemoteSupport from './pages/RemoteSupport';
+import TechnicianRemote from './pages/TechnicianRemote';
+
 
 function ChatWidgetWrapper() {
   const { pathname } = useLocation();
@@ -50,6 +55,10 @@ function App() {
         <Route path="/admin/audit" element={<ProtectedRoute><AuditLogs /></ProtectedRoute>} />
         <Route path="/knowledge" element={<ProtectedRoute><KnowledgeBase /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="/admin/analytics" element={<ProtectedRoute><PredictiveAnalytics /></ProtectedRoute>} />
+        <Route path="/announcements" element={<ProtectedRoute><Articles /></ProtectedRoute>} />
+        <Route path="/remote-support" element={<ProtectedRoute><RemoteSupport /></ProtectedRoute>} />
+        <Route path="/technician/remote" element={<ProtectedRoute><TechnicianRemote /></ProtectedRoute>} />
       </Routes>
       <ChatWidgetWrapper />
     </BrowserRouter>

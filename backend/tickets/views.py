@@ -998,3 +998,147 @@ class TicketTemplatesView(APIView):
             },
         ]
         return Response(templates)    
+    # ── Biometric Auth ────────────────────────────────────────────────────────────
+class BiometricChallengeView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        username = request.data.get('username')
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        try:
+            user = User.objects.get(username=username, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found.'}, status=404)
+        from .biometric import generate_biometric_challenge
+        challenge = generate_biometric_challenge(user.id)
+        return Response(challenge)
+
+
+class BiometricVerifyView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        user_id = request.data.get('user_id')
+        credential = request.data.get('credential', {})
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        try:
+            user = User.objects.get(pk=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({'error': 'User not found.'}, status=404)
+        # In production: verify WebAuthn assertion with py_webauthn
+        # For now we validate the credential structure
+        if not credential.get('id') or not credential.get('type'):
+            return Response({'error': 'Invalid biometric credential.'}, status=400)
+        # Issue JWT tokens
+        from rest_framework_simplejwt.tokens import RefreshToken
+        refresh = RefreshToken.for_user(user)
+        ip = request.META.get('REMOTE_ADDR')
+        user.record_successful_login(ip=ip)
+        AuditLog.objects.create(user=user, action='Biometric login', details=f'IP: {ip}')
+        return Response({
+            'access': str(refresh.access_token),
+            'refresh': str(refresh),
+            'role': user.role,
+        })
+
+
+# ── AI Classification ─────────────────────────────────────────────────────────
+class AIClassifyView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from .ml_engine import classify_ticket
+        title = request.data.get('title', '')
+        description = request.data.get('description', '')
+        if not title:
+            return Response({'error': 'Title required.'}, status=400)
+        result = classify_ticket(title, description)
+        return Response(result)
+
+
+# ── Incident Detection ────────────────────────────────────────────────────────
+class IncidentDetectionView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .ml_engine import detect_incidents
+        window = int(request.query_params.get('window', 30))
+        threshold = int(request.query_params.get('threshold', 3))
+        incidents = detect_incidents(window_minutes=window, threshold=threshold)
+        return Response({
+            'incidents': incidents,
+            'total': len(incidents),
+            'window_minutes': window,
+            'threshold': threshold,
+            'checked_at': timezone.now().isoformat(),
+        })
+
+
+class GroupIncidentTicketsView(APIView):
+    """Group related tickets under a parent incident ticket."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        ticket_ids = request.data.get('ticket_ids', [])
+        incident_title = request.data.get('incident_title', '')
+        category = request.data.get('category', 'other')
+
+        if not ticket_ids or not incident_title:
+            return Response({'error': 'ticket_ids and incident_title required.'}, status=400)
+
+        # Create parent incident ticket
+        from django.contrib.auth import get_user_model
+        incident = Ticket.objects.create(
+            title=f'[INCIDENT] {incident_title}',
+            description=f'Automatically detected incident grouping {len(ticket_ids)} related tickets.\n\nAffected tickets: {", ".join([str(i) for i in ticket_ids])}',
+            category=category,
+            priority='critical',
+            status='in_progress',
+            created_by=request.user,
+        )
+
+        # Link child tickets via comment
+        for tid in ticket_ids:
+            try:
+                ticket = Ticket.objects.get(pk=tid)
+                Comment.objects.create(
+                    ticket=ticket,
+                    user=request.user,
+                    message=f'This ticket has been grouped under incident {incident.ticket_number}: {incident_title}'
+                )
+            except Ticket.DoesNotExist:
+                pass
+
+        AuditLog.objects.create(
+            user=request.user,
+            action=f'Created incident {incident.ticket_number} grouping {len(ticket_ids)} tickets',
+        )
+
+        broadcast_ticket_update(incident, 'new_incident')
+
+        return Response({
+            'incident_ticket': TicketSerializer(incident).data,
+            'grouped_count': len(ticket_ids),
+        })
+
+
+# ── Predictive Analytics ──────────────────────────────────────────────────────
+class PredictiveAnalyticsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .ml_engine import get_predictive_analytics
+        data = get_predictive_analytics()
+        return Response(data)
+
+
+# ── Technician Performance Analytics ─────────────────────────────────────────
+class TechnicianAnalyticsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        from .ml_engine import get_technician_analytics
+        data = get_technician_analytics()
+        return Response(data)

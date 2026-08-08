@@ -14,9 +14,19 @@ class KnowledgeCategory(models.Model):
 class KnowledgeArticle(models.Model):
     title = models.CharField(max_length=200)
     content = models.TextField()
-    category = models.ForeignKey(KnowledgeCategory, on_delete=models.SET_NULL, null=True, related_name='articles')
+    category = models.ForeignKey(
+        KnowledgeCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='articles'
+    )
     tags = models.CharField(max_length=500, blank=True)
-    author = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='articles')
+    author = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='knowledge_articles'
+    )
     views = models.IntegerField(default=0)
     helpful_count = models.IntegerField(default=0)
     is_published = models.BooleanField(default=True)

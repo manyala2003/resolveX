@@ -11,6 +11,8 @@ urlpatterns = [
     path('api/', include('tickets.urls')),
     path('api/', include('audit.urls')),
     path('api/', include('knowledge.urls')),
+    path('api/', include('articles.urls')),
+    path('api/', include('remote_support.urls')),
 ]
 
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

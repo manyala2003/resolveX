@@ -198,3 +198,132 @@ class SendDigestView(APIView):
             return Response({'message': 'Digest sent to ' + user.email})
         except Exception as e:
             return Response({'error': str(e)}, status=500)
+class RegisterView(generics.CreateAPIView):
+    queryset = User.objects.all()
+    serializer_class = RegisterSerializer
+    permission_classes = [permissions.AllowAny]
+
+    def perform_create(self, serializer):
+        import random
+        import string
+        user = serializer.save()
+        # Generate 6-digit code
+        code = ''.join(random.choices(string.digits, k=6))
+        user.verification_code = code
+        user.save()
+
+        # Send email OTP
+        try:
+            send_mail(
+                subject='Verify your ResolveX account',
+                message=f'Your ResolveX verification code is: {code}\n\nThis code expires in 10 minutes.\n\nResolveX — KPLC ICT Helpdesk',
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[user.email],
+                fail_silently=True,
+            )
+        except Exception as e:
+            print(f"Email error: {e}")
+
+        # Send SMS OTP if phone number provided
+        if user.phone:
+            from .sms import send_sms
+            phone = user.phone.strip()
+            # Normalize Kenyan numbers
+            if phone.startswith('0') and len(phone) == 10:
+                phone = '+254' + phone[1:]
+            elif phone.startswith('7') and len(phone) == 9:
+                phone = '+254' + phone
+            send_sms(phone, f'Your ResolveX verification code is: {code}. Do not share this code.')
+
+
+class SendSMSCodeView(APIView):
+    """Resend OTP via SMS to a given phone number."""
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        import random
+        import string
+        email = request.data.get('email')
+        phone = request.data.get('phone')
+
+        if not email:
+            return Response({'error': 'Email is required.'}, status=400)
+
+        user = User.objects.filter(email=email).order_by('-id').first()
+        if not user:
+            return Response({'error': 'User not found.'}, status=404)
+        if user.is_email_verified:
+            return Response({'message': 'Already verified.'})
+
+        # Generate new code
+        code = ''.join(random.choices(string.digits, k=6))
+        user.verification_code = code
+
+        # Update phone if provided
+        if phone:
+            user.phone = phone
+        user.save()
+
+        # Normalize phone
+        target_phone = (phone or user.phone or '').strip()
+        if target_phone.startswith('0') and len(target_phone) == 10:
+            target_phone = '+254' + target_phone[1:]
+        elif target_phone.startswith('7') and len(target_phone) == 9:
+            target_phone = '+254' + target_phone
+
+        if not target_phone:
+            return Response({'error': 'No phone number on file. Please provide one.'}, status=400)
+
+        from .sms import send_sms
+        sent = send_sms(target_phone, f'Your ResolveX verification code is: {code}. Do not share this code.')
+
+        if sent:
+            return Response({'message': f'Code sent to {target_phone[-4:].rjust(len(target_phone), "*")}'})
+        else:
+            return Response({'error': 'SMS delivery failed. Try email verification instead.'}, status=500)
+
+
+class SendPasswordResetSMSView(APIView):
+    """Send password reset code via SMS."""
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        import random
+        import string
+        phone = request.data.get('phone', '').strip()
+        if not phone:
+            return Response({'error': 'Phone number required.'}, status=400)
+
+        # Normalize
+        if phone.startswith('0') and len(phone) == 10:
+            phone = '+254' + phone[1:]
+        elif phone.startswith('7') and len(phone) == 9:
+            phone = '+254' + phone
+
+        user = User.objects.filter(phone__icontains=phone[-9:], is_active=True).first()
+        if not user:
+            return Response({'message': 'If that number is registered, a code has been sent.'})
+
+        code = ''.join(random.choices(string.digits, k=6))
+        user.verification_code = code
+        user.save()
+
+        from .sms import send_sms
+        send_sms(phone, f'Your ResolveX password reset code is: {code}. Expires in 10 minutes.')
+        return Response({'message': 'If that number is registered, a code has been sent.'})
+
+
+class SecurityInfoView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+
+        return Response({
+            "email": user.email,
+            "email_verified": getattr(user, "is_email_verified", False),
+            "phone": getattr(user, "phone", ""),
+            "two_factor_enabled": False,
+            "account_active": user.is_active,
+            "role": getattr(user, "role", ""),
+        })  

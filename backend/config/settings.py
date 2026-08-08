@@ -26,6 +26,8 @@ INSTALLED_APPS = [
     'tickets',
     'audit',
     'knowledge',
+    'articles',
+    'remote_support'
 ]
 
 MIDDLEWARE = [
@@ -122,6 +124,9 @@ EMAIL_USE_TLS = True
 EMAIL_HOST_USER = config('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
 DEFAULT_FROM_EMAIL = config('EMAIL_HOST_USER')
+AT_USERNAME = config('AT_USERNAME', default='sandbox')
+AT_API_KEY = config('AT_API_KEY', default='')
+AT_SENDER_ID = config('AT_SENDER_ID', default='RESOLVEX')
 
 
 OPENAI_API_KEY = config('OPENAI_API_KEY', default='')
