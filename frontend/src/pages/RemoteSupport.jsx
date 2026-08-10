@@ -25,6 +25,7 @@ export default function RemoteSupport() {
   const recordedChunksRef = useRef([]);
   const timerRef = useRef(null);
   const chatBottomRef = useRef(null);
+  const iceCandidateQueueRef = useRef([]);
 
   const navigate = useNavigate();
   const toast = useToast();
@@ -84,108 +85,177 @@ export default function RemoteSupport() {
     }
   };
 
-  const connectWS = (sessionId) => {
-    const ws = new WebSocket(`ws://127.0.0.1:8000/ws/remote/${sessionId}/`);
-    wsRef.current = ws;
+const connectWS = (sessionId) => {
+  const ws = new WebSocket(`ws://127.0.0.1:8000/ws/remote/${sessionId}/`);
+  wsRef.current = ws;
 
-    ws.onmessage = async (e) => {
-      const data = JSON.parse(e.data);
+  ws.onopen = () => {
+    console.log('Employee WS connected to session', sessionId);
+  };
 
-      if (data.type === 'session_accepted') {
-        setStatus('active');
-        toast?.success(`${data.technician_name} has joined your session`);
-        await startScreenShare(sessionId);
-      }
+  ws.onmessage = async (e) => {
+    const data = JSON.parse(e.data);
+    console.log('Employee received:', data.type);
 
-      if (data.type === 'session_declined') {
-        setStatus('idle');
-        toast?.error('Session was declined.');
-        cleanup();
-      }
+    if (data.type === 'session_accepted') {
+      setStatus('active');
+      toast?.success(`${data.technician_name} has joined your session`);
+    }
 
-      if (data.type === 'session_ended') {
-        handleSessionEnded();
-      }
+    // Technician joined the WS room — now start screen share
+    if (data.type === 'peer_joined') {
+      console.log('Technician connected to WS — starting screen share');
+      await startScreenShare(sessionId);
+    }
 
-      if (data.type === 'webrtc_answer') {
+    if (data.type === 'session_declined') {
+      setStatus('idle');
+      toast?.error('Session was declined.');
+      cleanup();
+    }
+
+    if (data.type === 'session_ended' || data.type === 'peer_left') {
+      if (status === 'active') handleSessionEnded();
+    }
+
+    if (data.type === 'webrtc_answer') {
+      console.log('Got WebRTC answer');
+      try {
         await pcRef.current?.setRemoteDescription(new RTCSessionDescription(data.sdp));
-      }
+      } catch (err) { console.error('setRemoteDescription error:', err); }
+    }
 
-      if (data.type === 'webrtc_ice') {
-        try { await pcRef.current?.addIceCandidate(new RTCIceCandidate(data.candidate)); } catch (_) {}
-      }
+    if (data.type === 'webrtc_ice') {
+      try {
+        if (pcRef.current?.remoteDescription) {
+          await pcRef.current?.addIceCandidate(new RTCIceCandidate(data.candidate));
+        }
+      } catch (err) { console.error('ICE error:', err); }
+    }
 
-      if (data.type === 'grant_control') {
-        setControlGranted(true);
-        toast?.info('Remote control granted to technician');
-      }
+    if (data.type === 'grant_control') {
+      setControlGranted(true);
+      toast?.info('Remote control granted to technician');
+    }
 
-      if (data.type === 'revoke_control') {
-        setControlGranted(false);
-        toast?.info('Remote control revoked');
-      }
+    if (data.type === 'revoke_control') {
+      setControlGranted(false);
+      toast?.info('Remote control revoked');
+    }
 
-      if (data.type === 'mouse_move' && controlGranted) {
-        simulateMouseMove(data.x, data.y, data.targetWidth, data.targetHeight);
-      }
+    if (data.type === 'request_control') {
+      toast?.warning('Technician is requesting remote control. Click "Grant control" to allow.');
+    }
 
-      if (data.type === 'mouse_click' && controlGranted) {
-        simulateMouseClick(data.x, data.y, data.targetWidth, data.targetHeight, data.button);
-      }
+    if (data.type === 'mouse_move' && controlGranted) {
+      simulateMouseMove(data.x, data.y, data.targetWidth, data.targetHeight);
+    }
 
-      if (data.type === 'key_down' && controlGranted) {
-        simulateKeyEvent('keydown', data.key, data.code, data.modifiers);
-      }
+    if (data.type === 'mouse_click' && controlGranted) {
+      simulateMouseClick(data.x, data.y, data.targetWidth, data.targetHeight, data.button);
+    }
 
-      if (data.type === 'chat_message') {
-        setMessages(p => [...p, { sender: data.sender_name, message: data.message, ts: new Date().toLocaleTimeString(), role: data.sender_role }]);
+    if (data.type === 'key_down' && controlGranted) {
+      simulateKeyEvent('keydown', data.key, data.code, data.modifiers);
+    }
+
+    if (data.type === 'chat_message') {
+      setMessages(p => [...p, {
+        sender: data.sender_name,
+        message: data.message,
+        ts: new Date().toLocaleTimeString(),
+        role: data.sender_role,
+      }]);
+    }
+  };
+
+  ws.onerror = (err) => {
+    console.error('Employee WS error:', err);
+    toast?.error('Connection error.');
+  };
+
+  ws.onclose = () => console.log('Employee WS closed');
+};
+
+ const startScreenShare = async (sessionId) => {
+  // Don't start if already sharing
+  if (localStreamRef.current) return;
+
+  try {
+    console.log('Requesting screen share...');
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { cursor: 'always', frameRate: 15, width: 1280, height: 720 },
+      audio: false,
+    });
+    localStreamRef.current = stream;
+    console.log('Got screen stream, setting up WebRTC...');
+
+    startRecording(stream);
+
+    const pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+      ]
+    });
+    pcRef.current = pc;
+
+    stream.getTracks().forEach(track => {
+      console.log('Adding track:', track.kind);
+      pc.addTrack(track, stream);
+    });
+
+    // Collect all ICE candidates first (trickle ICE)
+    const iceCandidates = [];
+    pc.onicecandidate = (e) => {
+      if (e.candidate) {
+        iceCandidates.push(e.candidate);
+      } else {
+        // ICE gathering complete — send all candidates
+        console.log('ICE gathering complete, sending', iceCandidates.length, 'candidates');
+        iceCandidates.forEach(candidate => {
+          wsRef.current?.send(JSON.stringify({ type: 'webrtc_ice', candidate }));
+        });
       }
     };
 
-    ws.onerror = () => toast?.error('WebSocket connection lost.');
-  };
-
-  const startScreenShare = async (sessionId) => {
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { cursor: 'always', frameRate: 30 },
-        audio: false,
-      });
-      localStreamRef.current = stream;
-
-      // Start recording
-      startRecording(stream);
-
-      // WebRTC peer connection
-      const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-      });
-      pcRef.current = pc;
-
-      stream.getTracks().forEach(track => pc.addTrack(track, stream));
-
-      pc.onicecandidate = (e) => {
-        if (e.candidate) {
-          wsRef.current?.send(JSON.stringify({ type: 'webrtc_ice', candidate: e.candidate }));
-        }
-      };
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      wsRef.current?.send(JSON.stringify({ type: 'webrtc_offer', sdp: offer }));
-
-      // If user stops sharing natively
-      stream.getVideoTracks()[0].onended = () => endSession();
-
-    } catch (err) {
-      if (err.name === 'NotAllowedError') {
-        toast?.error('Screen sharing permission denied.');
-      } else {
-        toast?.error('Failed to start screen sharing.');
+    pc.onconnectionstatechange = () => {
+      console.log('PC connection state:', pc.connectionState);
+      if (pc.connectionState === 'connected') {
+        setStatus('active');
       }
+      if (pc.connectionState === 'failed') {
+        toast?.error('WebRTC connection failed. Try again.');
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      console.log('ICE connection state:', pc.iceConnectionState);
+    };
+
+    const offer = await pc.createOffer({
+      offerToReceiveAudio: false,
+      offerToReceiveVideo: false,
+    });
+    await pc.setLocalDescription(offer);
+    console.log('Sending WebRTC offer...');
+    wsRef.current?.send(JSON.stringify({ type: 'webrtc_offer', sdp: offer }));
+
+    stream.getVideoTracks()[0].onended = () => {
+      console.log('Screen share stopped by user');
       endSession();
+    };
+
+  } catch (err) {
+    console.error('Screen share error:', err);
+    if (err.name === 'NotAllowedError') {
+      toast?.error('You need to allow screen sharing to start the session.');
+    } else {
+      toast?.error('Failed to start screen sharing: ' + err.message);
     }
-  };
+    endSession();
+  }
+};
 
   const startRecording = (stream) => {
     recordedChunksRef.current = [];
