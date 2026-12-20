@@ -116,5 +116,5 @@ resolvex/
 
 ## Author
 
-**Aggrey Rey Manyala Otieno**
+**Aggrey Manyala Otieno**
 Bachelor of Applied Computer Science, Daystar University
